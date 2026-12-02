@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Q-Q plot explorer</title>
+<style>
+:root{--bg:#ffffff;--surface:#f6f8f8;--text:#1f2a2e;--text2:#4a5a5e;--muted:#7b8a8c;--border:rgba(31,42,46,.14);--border-strong:rgba(31,42,46,.30);--blue:#2a78d6;--orange:#eb6834;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14191a;--surface:#1b2224;--text:#eef2f2;--text2:#b6c3c5;--muted:#8a999b;--border:rgba(255,255,255,.14);--border-strong:rgba(255,255,255,.30);--blue:#3987e5;--orange:#f07a4a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14191a;--surface:#1b2224;--text:#eef2f2;--text2:#b6c3c5;--muted:#8a999b;--border:rgba(255,255,255,.14);--border-strong:rgba(255,255,255,.30);--blue:#3987e5;--orange:#f07a4a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.5}
+main{max-width:760px;margin:0 auto;padding:24px 16px 40px}
+h1{font-family:Georgia,"Times New Roman",serif;font-size:26px;font-weight:600;margin:0 0 4px}
+.sub{color:var(--text2);margin:0 0 18px;font-size:15px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.bar button{padding:7px 13px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);color:var(--text);cursor:pointer;font:inherit;font-size:14px}
+.bar button[aria-pressed="true"]{background:var(--blue);color:#fff;border-color:var(--blue)}
+.bar button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.row{display:grid;grid-template-columns:100px 1fr 50px;align-items:center;gap:8px;margin:6px 0 14px}
+.row label{font-size:14px;color:var(--text2)}
+.row span{font-size:14px;font-weight:600;text-align:right}
+input[type=range]{width:100%;accent-color:var(--blue)}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.panel{border:1px solid var(--border);border-radius:12px;padding:10px;background:var(--surface)}
+.panel h2{font-size:14px;margin:2px 4px 6px;color:var(--text2);font-weight:600}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:inherit}
+.tm{fill:var(--muted)}
+.ax{stroke:var(--border-strong)}
+.ref{stroke:var(--text2)}
+.bars{fill:var(--blue);fill-opacity:.75}
+.pts{fill:var(--orange);fill-opacity:.75}
+#read{margin:14px 0 0;font-size:16px;font-weight:600}
+.note{color:var(--muted);font-size:13px;margin-top:18px}
+</style>
+</head>
+<body>
+<main>
+<h1>Q-Q plot explorer</h1>
+<p class="sub">Pick a shape for the data and compare its histogram with its normal Q-Q plot. Press “New sample” to see how much a sample wobbles by chance.</p>
+<div class="bar" id="bar" role="group" aria-label="Data shape">
+  <button data-k="normal" aria-pressed="true">Normal</button>
+  <button data-k="skew" aria-pressed="false">Right-skewed</button>
+  <button data-k="heavy" aria-pressed="false">Heavy tails</button>
+  <button data-k="light" aria-pressed="false">Light tails (uniform)</button>
+  <button id="again">New sample</button>
+</div>
+<div class="row"><label for="n">Sample size</label><input type="range" id="n" min="30" max="500" step="10" value="150"><span id="no"></span></div>
+<div class="panels">
+  <div class="panel"><h2>Histogram</h2><div id="hist"></div></div>
+  <div class="panel"><h2>Normal Q-Q plot</h2><div id="qq"></div></div>
+</div>
+<p id="read" aria-live="polite"></p>
+<p class="note">ALY 6115 · A Q-Q plot sorts the data and plots each value against the value a normal distribution would give at the same rank. Points near the dashed line mean the data look normal. Data are standardized (mean 0, standard deviation 1) before plotting.</p>
+</main>
+<script>
+function norminv(p){var a=[-39.69683028665376,220.9460984245205,-275.9285104469687,138.357751867269,-30.66479806614716,2.506628277459239],b=[-54.47609879822406,161.5858368580409,-155.6989798598866,66.80131188771972,-13.28068155288572],c=[-0.007784894002430293,-0.3223964580411365,-2.400758277161838,-2.549732539343734,4.374664141464968,2.938163982698783],d=[0.007784695709041462,0.3224671290700398,2.445134137142996,3.754408661907416],pl=0.02425,q,r;
+  if(p<pl){q=Math.sqrt(-2*Math.log(p));return(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)}
+  if(p>1-pl){q=Math.sqrt(-2*Math.log(1-p));return-(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)}
+  q=p-0.5;r=q*q;return(((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1)}
+function gauss(){var u=0,v=0;while(u===0)u=Math.random();while(v===0)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+var gens={
+  normal:function(){return gauss()},
+  skew:function(){return Math.exp(0.7*gauss())},
+  heavy:function(){var z=gauss(),s=0;for(var i=0;i<3;i++){var g=gauss();s+=g*g}return z/Math.sqrt(s/3)},
+  light:function(){return Math.random()}
+};
+var notes={
+  normal:"The points follow the line closely, with only small wobbles at the ends. The data look normal.",
+  skew:"The upper end curves above the line: a right skew, with a few very large values.",
+  heavy:"Both ends bend away from the line, low points below and high points above, like a flattened S: heavy tails mean more extreme values than a normal.",
+  light:"The points form a flatter S-shape, with both ends pulled in toward the line: light tails, as in uniform data with no extreme values."
+};
+var kind="normal",$=function(i){return document.getElementById(i)};
+function draw(){
+  var n=+$("n").value;$("no").textContent=n;
+  var x=[];for(var i=0;i<n;i++)x.push(gens[kind]());
+  var m=x.reduce(function(a,b){return a+b},0)/n;
+  var sd=Math.sqrt(x.reduce(function(a,b){return a+(b-m)*(b-m)},0)/(n-1));
+  var z=x.map(function(v){return(v-m)/sd}).sort(function(a,b){return a-b});
+  var W=300,H=230,L=34,R=290,T=12,B=190,bins=18,lo=Math.min.apply(null,z),hi=Math.max.apply(null,z),w=(hi-lo)/bins,cnt=new Array(bins).fill(0);
+  z.forEach(function(v){var k=Math.min(bins-1,Math.floor((v-lo)/w));cnt[k]++});
+  var mx=Math.max.apply(null,cnt),X=function(v){return L+(v-lo)/(hi-lo)*(R-L)},Y=function(c){return B-c/mx*(B-T)};
+  var h='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Histogram of the sample"><title>Histogram</title>';
+  for(var k=0;k<bins;k++){h+='<rect class="bars" x="'+X(lo+k*w).toFixed(1)+'" y="'+Y(cnt[k]).toFixed(1)+'" width="'+(((R-L)/bins)-1).toFixed(1)+'" height="'+(B-Y(cnt[k])).toFixed(1)+'"/>'}
+  h+='<line class="ax" x1="'+L+'" x2="'+R+'" y1="'+B+'" y2="'+B+'"/>';
+  [-3,-2,-1,0,1,2,3].forEach(function(t){if(t>=lo&&t<=hi)h+='<text class="tm" x="'+X(t).toFixed(1)+'" y="'+(B+16)+'" font-size="11" text-anchor="middle">'+t+'</text>'});
+  h+='<text class="tm" x="'+((L+R)/2)+'" y="'+(B+34)+'" font-size="11" text-anchor="middle">standardized values</text></svg>';
+  $("hist").innerHTML=h;
+  var a=-3.6,b2=3.6,ymin=Math.min(-3.6,lo),ymax=Math.max(3.6,hi);
+  var QX=function(v){return L+(v-a)/(b2-a)*(R-L)},QY=function(v){return B-(v-ymin)/(ymax-ymin)*(B-T)};
+  var q='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Normal Q-Q plot of the sample"><title>Q-Q plot</title>';
+  q+='<line class="ref" x1="'+QX(-3.4).toFixed(1)+'" y1="'+QY(-3.4).toFixed(1)+'" x2="'+QX(3.4).toFixed(1)+'" y2="'+QY(3.4).toFixed(1)+'" stroke-dasharray="5 4" stroke-width="1.5"/>';
+  for(var j=0;j<n;j++){var t=norminv((j+0.5)/n);q+='<circle class="pts" cx="'+QX(t).toFixed(1)+'" cy="'+QY(z[j]).toFixed(1)+'" r="3"/>'}
+  q+='<line class="ax" x1="'+L+'" x2="'+R+'" y1="'+B+'" y2="'+B+'"/><line class="ax" x1="'+L+'" x2="'+L+'" y1="'+T+'" y2="'+B+'"/>';
+  [-3,-2,-1,0,1,2,3].forEach(function(t){q+='<text class="tm" x="'+QX(t).toFixed(1)+'" y="'+(B+16)+'" font-size="11" text-anchor="middle">'+t+'</text>'});
+  [-3,0,3].forEach(function(t){q+='<text class="tm" x="'+(L-6)+'" y="'+(QY(t)+4).toFixed(1)+'" font-size="11" text-anchor="end">'+t+'</text>'});
+  q+='<text class="tm" x="'+((L+R)/2)+'" y="'+(B+34)+'" font-size="11" text-anchor="middle">theoretical normal quantiles</text></svg>';
+  $("qq").innerHTML=q;
+  $("read").textContent=notes[kind];
+}
+document.querySelectorAll("#bar button[data-k]").forEach(function(btn){
+  btn.addEventListener("click",function(){
+    kind=btn.dataset.k;
+    document.querySelectorAll("#bar button[data-k]").forEach(function(x){x.setAttribute("aria-pressed",x===btn?"true":"false")});
+    draw();
+  });
+});
+$("again").addEventListener("click",draw);
+$("n").addEventListener("input",draw);
+draw();
+</script>
+</body>
+</html>
